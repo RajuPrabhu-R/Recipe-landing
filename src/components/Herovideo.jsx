@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import Header from "./Header";
 import Sections from "./Sections";
-import FallingRecipes3D from "./FallingRecipes3D";
+import { FallingRecipes3D } from "./FallingRecipes3D";
 
 const initialCards = [
   {
