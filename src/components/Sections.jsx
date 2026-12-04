@@ -29,11 +29,24 @@ const cards = [
   },
 ];
 
-const Sections = () => {
+const Sections = ({ items = [] }) => {
+  if (items.length === 0) {
+    return (
+      <section className="mx-auto max-w-7xl px-6 py-16 text-center sm:px-12 lg:px-20">
+        <div className="rounded-2xl border border-white/15 bg-black/45 p-10 text-white backdrop-blur-md">
+          <p className="text-xl font-semibold">No matching items found</p>
+          <p className="mt-2 text-sm text-white/70">
+            Try searching for another keyword like &ldquo;pizza&rdquo;, &ldquo;recipes&rdquo;, or &ldquo;spices&rdquo;.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="mx-auto max-w-7xl px-6 py-16 sm:px-12 lg:px-20">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => (
+        {items.map((card) => (
           <div
             key={card.id}
             className="flex flex-col items-start gap-4 rounded-2xl bg-white/95 p-6 text-black shadow-xl backdrop-blur-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl"
