@@ -1,0 +1,66 @@
+/*
+ * Press collages remain usable when page-specific animation code is unavailable.
+ * This intentionally uses broadly supported browser APIs for Safari.
+ */
+(function () {
+  function stackArticles(collage) {
+    var articles = Array.prototype.slice.call(collage.querySelectorAll('.collages__link'));
+
+    articles.sort(function (first, second) {
+      var firstImage = first.querySelector('img');
+      var secondImage = second.querySelector('img');
+      var firstArea = (firstImage ? firstImage.clientWidth : 0) * (firstImage ? firstImage.clientHeight : 0);
+      var secondArea = (secondImage ? secondImage.clientWidth : 0) * (secondImage ? secondImage.clientHeight : 0);
+
+      return secondArea - firstArea;
+    }).forEach(function (article, index) {
+      article.style.zIndex = String(index + 1);
+    });
+  }
+
+  function initPressCollages() {
+    var collages = document.querySelectorAll('.collages');
+    var links = document.querySelectorAll('.collages__link');
+
+    if (!collages.length || !links.length) {
+      return;
+    }
+
+    Array.prototype.forEach.call(collages, function (collage) {
+      var images = collage.querySelectorAll('.collages__link img');
+
+      Array.prototype.forEach.call(images, function (image) {
+        if (!image.complete) {
+          image.addEventListener('load', function () {
+            stackArticles(collage);
+          }, { once: true });
+        }
+      });
+
+      stackArticles(collage);
+    });
+
+    window.addEventListener('load', function () {
+      Array.prototype.forEach.call(collages, stackArticles);
+    }, { once: true });
+
+    if (!window.VenoBox || links[0].classList.contains('vbox-item')) {
+      return;
+    }
+
+    new window.VenoBox({
+      selector: '.collages__link',
+      numeration: true,
+      infinigall: true,
+      navigation: true,
+      customClass: 'press-lightbox-overlay',
+      maxWidth: '920px'
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPressCollages);
+  } else {
+    initPressCollages();
+  }
+}());

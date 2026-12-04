@@ -1,0 +1,330 @@
+/**
+ * Page-specific motion for our-company.html.
+ */
+window.FGMAnimations = window.FGMAnimations || {};
+
+window.FGMAnimations.initGrowthTravellingGif = () => {
+  if (!window.gsap || !window.ScrollTrigger) return;
+
+  const section = document.querySelector(".growth");
+  const gif = section?.querySelector(".growth__travelling-gif");
+  const wrapper = section?.querySelector(".growth__wrapper");
+  const thumbnails = section?.querySelectorAll(".growth__thumb");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (reducedMotion || !gif || !wrapper || thumbnails.length < 2) return;
+
+  const getDesktopPositions = () => {
+    const sectionBounds = section.getBoundingClientRect();
+    const startBounds = thumbnails[0].getBoundingClientRect();
+    const endBounds = thumbnails[1].getBoundingClientRect();
+
+    return {
+      startX: startBounds.right - sectionBounds.left - gif.offsetWidth * 0.45,
+      endX: endBounds.left - sectionBounds.left - gif.offsetWidth * 0.55,
+      startY: startBounds.bottom - sectionBounds.top - gif.offsetHeight * 1.1,
+      endY: endBounds.bottom - sectionBounds.top - gif.offsetHeight * 1.1,
+    };
+  };
+
+  const faceScrollDirection = (trigger) => {
+    gsap.to(gif, {
+      scaleX: trigger.direction === 1 ? -1 : 1,
+      duration: 0.12,
+      overwrite: "auto",
+    });
+  };
+
+  const media = gsap.matchMedia();
+
+  media.add("(min-width: 768px)", () => {
+    const startPosition = getDesktopPositions();
+
+    gsap.set(gif, {
+      x: startPosition.startX,
+      y: startPosition.startY,
+      scaleX: -1,
+      transformOrigin: "50% 50%",
+      visibility: "visible",
+    });
+
+    const tween = gsap.to(gif, {
+      x: () => getDesktopPositions().endX,
+      y: () => getDesktopPositions().endY,
+      ease: "none",
+      scrollTrigger: {
+        trigger: section,
+        start: "top 82%",
+        end: "bottom 38%",
+        scrub: 0.65,
+        invalidateOnRefresh: true,
+        onUpdate: faceScrollDirection,
+      },
+    });
+
+    return () => tween.kill();
+  });
+
+  media.add("(max-width: 767px)", () => {
+    const stage = section.querySelector(".growth__stage");
+    const container = section.querySelector(".growth__container");
+    const getTravelDistance = () => Math.max(
+      0,
+      wrapper.scrollWidth - (container?.clientWidth || section.clientWidth),
+    );
+    const getLayoutOffset = (element) => {
+      let x = 0;
+      let y = 0;
+      let current = element;
+
+      while (current && current !== section) {
+        x += current.offsetLeft;
+        y += current.offsetTop;
+        current = current.offsetParent;
+      }
+
+      return { x, y };
+    };
+    const getMobilePositions = () => {
+      const startOffset = getLayoutOffset(thumbnails[0]);
+      const endOffset = getLayoutOffset(thumbnails[1]);
+      const travelDistance = getTravelDistance();
+
+      return {
+        startX: startOffset.x + thumbnails[0].offsetWidth - gif.offsetWidth * 0.55,
+        endX: endOffset.x - travelDistance - gif.offsetWidth * 0.45,
+        startY: startOffset.y + thumbnails[0].offsetHeight - gif.offsetHeight * 1.15,
+        endY: endOffset.y + thumbnails[1].offsetHeight - gif.offsetHeight * 1.15,
+      };
+    };
+    const getScrollDistance = () => Math.max(520, getTravelDistance() * 1.35);
+    const getExitBuffer = () => Math.min(190, Math.max(140, window.innerHeight * 0.22));
+    const getPinDistance = () => getScrollDistance() + getExitBuffer();
+
+    const startPosition = getMobilePositions();
+    const scrollDistance = getScrollDistance();
+    const exitBuffer = getExitBuffer();
+    let lastDirection = 1;
+    let directionTween;
+
+    const updateMobileDirection = (trigger) => {
+      if (trigger.direction === lastDirection) return;
+      lastDirection = trigger.direction;
+      directionTween?.kill();
+      directionTween = gsap.to(gif, {
+        scaleX: lastDirection === 1 ? -1 : 1,
+        duration: 0.12,
+        overwrite: "auto",
+      });
+    };
+
+    gsap.set(wrapper, { x: 0 });
+    gsap.set(gif, {
+      x: startPosition.startX,
+      y: startPosition.startY,
+      scaleX: -1,
+      transformOrigin: "50% 50%",
+      visibility: "visible",
+    });
+
+    const timeline = gsap.timeline({
+      scrollTrigger: {
+        trigger: stage,
+        // Pin the cards where they are visible instead of moving the stage to
+        // the viewport's top edge before the horizontal sequence starts.
+        start: "center center",
+        end: () => `+=${getPinDistance()}`,
+        pin: stage,
+        pinSpacing: true,
+        anticipatePin: 1,
+        // Interpolate between touch-scroll updates instead of jumping directly
+        // to each reported position during a fast swipe.
+        scrub: 0.4,
+        invalidateOnRefresh: true,
+        onUpdate: updateMobileDirection,
+      },
+    });
+
+    timeline.to(wrapper, {
+      x: () => -getTravelDistance(),
+      ease: "none",
+      duration: scrollDistance,
+    }, 0);
+
+    timeline.to(gif, {
+      x: () => getMobilePositions().endX,
+      y: () => getMobilePositions().endY,
+      ease: "none",
+      duration: scrollDistance,
+    }, 0);
+
+    // Keep the completed second card in place briefly before releasing the
+    // fixed sequence for the following section.
+    timeline.to({}, { duration: exitBuffer });
+
+    return () => {
+      directionTween?.kill();
+      timeline.scrollTrigger?.kill();
+      timeline.kill();
+      gsap.set([wrapper, gif], { clearProps: "transform" });
+    };
+  });
+};
+
+window.FGMAnimations.initServicesImageEntrances = () => {
+  if (!window.gsap || !window.ScrollTrigger) return;
+
+  const serviceImages = document.querySelectorAll(".services__media");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (reducedMotion || !serviceImages.length) return;
+
+  serviceImages.forEach((image) => {
+    gsap.from(image, {
+      autoAlpha: 0,
+      scale: 0.2,
+      duration: 0.68,
+      ease: "back.out(3)",
+      transformOrigin: "50% 50%",
+      scrollTrigger: {
+        trigger: image,
+        start: "top 86%",
+        once: true,
+      },
+    });
+  });
+};
+
+window.FGMAnimations.initPressCollages = () => {
+  const collages = document.querySelectorAll(".collages");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const stackSmallerArticlesInFront = (collage) => {
+    const articles = [...collage.querySelectorAll(".collages__link")];
+
+    articles
+      .sort((first, second) => {
+        const firstImage = first.querySelector("img");
+        const secondImage = second.querySelector("img");
+        const firstArea = (firstImage?.clientWidth || 0) * (firstImage?.clientHeight || 0);
+        const secondArea = (secondImage?.clientWidth || 0) * (secondImage?.clientHeight || 0);
+
+        return secondArea - firstArea;
+      })
+      .forEach((article, index) => {
+        article.style.zIndex = String(index + 1);
+      });
+  };
+
+  collages.forEach((collage) => {
+    collage.querySelectorAll(".collages__link img").forEach((image) => {
+      if (!image.complete) {
+        image.addEventListener("load", () => stackSmallerArticlesInFront(collage), { once: true });
+      }
+    });
+    requestAnimationFrame(() => stackSmallerArticlesInFront(collage));
+  });
+
+  if (reducedMotion) {
+    gsap.set(".collages__link", { autoAlpha: 1, scale: 1 });
+  } else if (window.gsap && window.ScrollTrigger) {
+    collages.forEach((collage) => {
+      const articles = collage.querySelectorAll(".collages__link");
+
+      let entranceTrigger;
+      let revealed = false;
+
+      gsap.set(articles, { autoAlpha: 0, scale: 0.2 });
+
+      const revealArticles = () => {
+        if (revealed) return;
+        revealed = true;
+
+        gsap.to(articles, {
+          autoAlpha: 1,
+          scale: 1,
+          duration: 0.44,
+          ease: "back.out(3.6)",
+          transformOrigin: "50% 50%",
+          stagger: {
+            each: 0.025,
+            from: "random",
+          },
+          overwrite: true,
+          onComplete: () => entranceTrigger?.kill(),
+        });
+      };
+
+      entranceTrigger = ScrollTrigger.create({
+        trigger: collage,
+        start: "top 88%",
+        onEnter: revealArticles,
+        onEnterBack: revealArticles,
+      });
+
+      requestAnimationFrame(() => {
+        if (ScrollTrigger.isInViewport(collage, 0.05)) revealArticles();
+      });
+    });
+  }
+
+  if (window.VenoBox && document.querySelector(".collages__link")) {
+    new VenoBox({
+      selector: ".collages__link",
+      numeration: true,
+      infinigall: true,
+      navigation: true,
+      customClass: "press-lightbox-overlay",
+      maxWidth: "1100px",
+    });
+  }
+};
+
+window.FGMAnimations.initPressLogosEntrance = () => {
+  if (!window.gsap || !window.ScrollTrigger) return;
+
+  const logoGrid = document.querySelector(".brands__logos");
+  const logos = logoGrid?.querySelectorAll(".brands__logo");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (!logoGrid || !logos.length || reducedMotion) return;
+
+  let entranceTrigger;
+  let revealed = false;
+
+  gsap.set(logos, { autoAlpha: 0, scale: 0.72 });
+
+  const revealLogos = () => {
+    if (revealed) return;
+    revealed = true;
+
+    gsap.to(logos, {
+      autoAlpha: 1,
+      scale: 1,
+      duration: 0.4,
+      ease: "back.out(2.5)",
+      transformOrigin: "50% 50%",
+      stagger: 0.055,
+      overwrite: true,
+      onComplete: () => entranceTrigger?.kill(),
+    });
+  };
+
+  entranceTrigger = ScrollTrigger.create({
+    trigger: logoGrid,
+    start: "top 88%",
+    onEnter: revealLogos,
+    onEnterBack: revealLogos,
+  });
+
+  requestAnimationFrame(() => {
+    if (ScrollTrigger.isInViewport(logoGrid, 0.05)) revealLogos();
+  });
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  window.FGMAnimations.initGrowthTravellingGif();
+  window.FGMAnimations.initServicesImageEntrances();
+  window.FGMAnimations.initPressCollages();
+  window.FGMAnimations.initPressLogosEntrance();
+});

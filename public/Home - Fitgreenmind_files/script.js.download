@@ -1,0 +1,151 @@
+// The desktop language menu opens on hover/focus. Tell WPML that the theme
+// handles clicks so its accessibility handler does not dismiss an open menu.
+// Capture runs before WPML's link handler; its Escape handling stays intact.
+document.addEventListener("click", (event) => {
+  const languageToggle = event.target instanceof Element
+    ? event.target.closest(".header__language-menu > .wpml-ls-current-language.menu-item-has-children > a[aria-controls]")
+    : null;
+
+  if (!languageToggle) return;
+
+  event.preventDefault();
+  languageToggle.focus();
+}, true);
+
+// News slider: keep three identical slide sets in the DOM. Unlike Swiper's
+// built-in loop this never reorders visible cards, so the wrap is seamless in
+// both directions and the first card is already available on the left.
+const newsSliderElement = document.querySelector(".news__slider");
+
+if (newsSliderElement) {
+  const newsSliderWrapper = newsSliderElement.querySelector(".swiper-wrapper");
+  const originalNewsSlides = newsSliderWrapper
+    ? [...newsSliderWrapper.querySelectorAll(":scope > .swiper-slide")]
+    : [];
+  const newsSlideCount = originalNewsSlides.length;
+
+  if (newsSliderWrapper && newsSlideCount > 1) {
+    const createNewsSlideCopies = () => originalNewsSlides.map((slide) => {
+      const copy = slide.cloneNode(true);
+      copy.classList.add("news__card--loop-copy");
+      copy.setAttribute("aria-hidden", "true");
+      return copy;
+    });
+
+    newsSliderWrapper.prepend(...createNewsSlideCopies());
+    newsSliderWrapper.append(...createNewsSlideCopies());
+  }
+
+  const newsSlider = new Swiper(newsSliderElement, {
+    slidesPerView: 1.115,
+    spaceBetween: 16,
+    speed: 1000,
+    initialSlide: newsSlideCount > 1 ? newsSlideCount : 0,
+    autoplay: {
+      delay: 4000,
+      disableOnInteraction: false,
+      waitForTransition: false,
+    },
+    navigation: {
+      nextEl: ".news__slider-btn-next",
+      prevEl: ".news__slider-btn-prev",
+    },
+    breakpoints: {
+      768: {
+        spaceBetween: 24,
+        slidesPerView: 2,
+      },
+    },
+    on: {
+      transitionEnd(swiper) {
+        if (newsSlideCount < 2) return;
+
+        const firstOriginalIndex = newsSlideCount;
+        const firstTrailingCopyIndex = newsSlideCount * 2;
+
+        if (swiper.activeIndex >= firstTrailingCopyIndex) {
+          swiper.slideTo(swiper.activeIndex - newsSlideCount, 0, false);
+        } else if (swiper.activeIndex < firstOriginalIndex) {
+          swiper.slideTo(swiper.activeIndex + newsSlideCount, 0, false);
+        }
+      },
+    },
+  });
+}
+
+// image-gallery
+document.querySelectorAll(".image-gallery__slider").forEach((slider) => {
+  new Swiper(slider, {
+    slidesPerView: 1.12,
+    spaceBetween: 8,
+    speed: 1000,
+    loop: true,
+    autoplay: {
+      delay: 4000,
+    },
+    breakpoints: {
+      768: {
+        slidesPerView: 3,
+        spaceBetween: 12,
+      },
+    },
+  });
+});
+
+// The active WPRM template already uses .details__video. Adding the anchor
+// here keeps the dynamic hero button compatible with the Template Editor.
+const recipeVideo = document.querySelector(".details__video, .wprm-recipe-video-container");
+
+if (recipeVideo && ! recipeVideo.id) {
+  recipeVideo.id = "recipe-video";
+}
+
+// venobox active
+if (window.VenoBox && document.querySelector(".play-btn")) {
+  new VenoBox({
+    selector: ".play-btn",
+  });
+}
+
+// WPRM renders the star rating as native radio buttons, which makes the
+// control accessible to assistive technologies. The theme's enlarged invisible
+// click targets prevent some browsers from moving that radio group with arrow
+// keys, so select the next value explicitly and then call WPRM's own handler.
+document.addEventListener("keydown", (event) => {
+  if (! ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+    return;
+  }
+
+  const focusedElement = event.target instanceof Element
+    ? event.target
+    : document.activeElement;
+  const ratingInput = focusedElement?.closest(
+    ".wprm-comment-ratings-container input[type='radio']"
+  );
+
+  if (! ratingInput) {
+    return;
+  }
+
+  const ratingContainer = ratingInput.closest(".wprm-comment-ratings-container");
+  const ratingInputs = ratingContainer
+    ? [...ratingContainer.querySelectorAll("input[type='radio']")]
+    : [];
+  const selectedIndex = ratingInputs.findIndex((input) => input.checked);
+  const direction = ["ArrowRight", "ArrowUp"].includes(event.key) ? 1 : -1;
+  const nextIndex = Math.max(0, Math.min(ratingInputs.length - 1, selectedIndex + direction));
+  const nextInput = ratingInputs[nextIndex];
+
+  event.preventDefault();
+
+  if (! nextInput || nextInput === ratingInputs[selectedIndex]) {
+    return;
+  }
+
+  nextInput.checked = true;
+  nextInput.focus();
+
+  if (window.WPRecipeMaker?.rating?.onClick) {
+    window.WPRecipeMaker.rating.onClick(nextInput);
+  }
+}, true);

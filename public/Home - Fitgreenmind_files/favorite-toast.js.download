@@ -1,0 +1,125 @@
+(() => {
+  "use strict";
+
+  const config = window.fitGreenMindFavorites || {};
+  const selector = ".fgm-favorite .simplefavorite-button";
+  let lastClick = null;
+  let lastToastKey = "";
+  let lastToastTime = 0;
+
+  const getPostId = (button) => String(
+    button?.getAttribute("data-postid") ||
+    button?.getAttribute("data-post-id") ||
+    button?.getAttribute("data-favorite-post-id") ||
+    button?.getAttribute("data-id") ||
+    button?.value ||
+    ""
+  );
+
+  const isActive = (button) => Boolean(button && (
+    button.classList.contains("active") ||
+    button.getAttribute("data-status") === "active" ||
+    button.getAttribute("aria-pressed") === "true"
+  ));
+
+  const findMatchingButton = (postId) => {
+    if (!postId) return null;
+
+    return [...document.querySelectorAll(selector)].find((button) => getPostId(button) === postId) || null;
+  };
+
+  const getRecipeTitle = (button) => {
+    const card = button?.closest(".card, .recipe__card, article");
+    const title = card?.querySelector(".card__title, h1, h2, h3") || document.querySelector(".details__title, .hero__title, h1");
+
+    return title?.textContent.trim() || "";
+  };
+
+  const getContainer = () => {
+    let container = document.querySelector(".fgm-favorite-toast-container");
+    if (!container) {
+      container = document.createElement("div");
+      container.className = "fgm-favorite-toast-container";
+      container.setAttribute("aria-live", "polite");
+      container.setAttribute("aria-atomic", "true");
+      document.body.appendChild(container);
+    }
+
+    return container;
+  };
+
+  const showToast = (title, isAdded) => {
+    const key = `${lastClick?.postId || ""}:${title}:${isAdded}`;
+    const now = Date.now();
+    if (key === lastToastKey && now - lastToastTime < 1200) return;
+
+    lastToastKey = key;
+    lastToastTime = now;
+
+    const toast = document.createElement("div");
+    const message = document.createElement("span");
+    const action = document.createElement("span");
+    const link = document.createElement("a");
+    const close = document.createElement("button");
+
+    toast.className = "fgm-favorite-toast";
+    toast.setAttribute("role", "status");
+    message.textContent = title || (isAdded
+      ? (config.savedMessage || "Recipe saved to favorites.")
+      : (config.removedMessage || "Recipe removed from favorites."));
+    action.className = "fgm-favorite-toast__action";
+    action.append(document.createTextNode(`${isAdded
+      ? (config.savedSuffix || "was saved to")
+      : (config.removedSuffix || "was removed from")} `));
+    link.href = config.favoritesUrl || "/favorites/";
+    link.textContent = config.favoritesLabel || "Favorites";
+    close.type = "button";
+    close.className = "fgm-favorite-toast__close";
+    close.setAttribute("aria-label", config.closeLabel || "Close notification");
+    close.innerHTML = '<i class="fa-regular fa-times" aria-hidden="true"></i>';
+
+    action.appendChild(link);
+    toast.append(message, action, close);
+    getContainer().appendChild(toast);
+
+    const dismiss = () => {
+      toast.classList.add("fgm-favorite-toast--hide");
+      window.setTimeout(() => toast.remove(), 220);
+    };
+
+    const timeout = window.setTimeout(dismiss, 5000);
+    close.addEventListener("click", () => {
+      window.clearTimeout(timeout);
+      dismiss();
+    });
+  };
+
+  const checkFavoriteChange = () => {
+    if (!lastClick) return;
+
+    const button = findMatchingButton(lastClick.postId) || lastClick.button;
+    const isNowActive = isActive(button);
+    if (isNowActive !== lastClick.wasActive) showToast(lastClick.title, isNowActive);
+  };
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.(selector);
+    if (!button) return;
+
+    lastClick = {
+      button,
+      postId: getPostId(button),
+      title: getRecipeTitle(button),
+      wasActive: isActive(button),
+    };
+
+    // The Favorites plugin updates its markup asynchronously.
+    window.setTimeout(checkFavoriteChange, 850);
+  }, true);
+
+  // The plugin emits this jQuery event after a successful AJAX update. Keeping
+  // the timeout above as a fallback also supports cached or older plugin builds.
+  if (window.jQuery) {
+    window.jQuery(document).on("favorites-updated-single", checkFavoriteChange);
+  }
+})();

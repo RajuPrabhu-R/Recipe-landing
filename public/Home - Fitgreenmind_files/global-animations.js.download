@@ -1,0 +1,512 @@
+/**
+ * Shared animation foundation for every prototype page.
+ * Put only site-wide GSAP behavior here. Page-specific timelines will live
+ * in separate files once we begin implementing the agreed animations.
+ */
+window.FGMAnimations = window.FGMAnimations || {};
+
+window.FGMAnimations.initSmoothScroll = () => {
+  // Recipe pages deliberately omit ScrollTrigger: their entrance animations
+  // use native observers, and the footer only updates while it is visible.
+  if (!window.gsap || !window.ScrollTrigger) return;
+
+  gsap.registerPlugin(ScrollTrigger);
+
+  // Native scrolling is substantially more stable on touch devices. In
+  // particular, a transformed ScrollSmoother container must not be combined
+  // with the sticky mobile growth sequence below.
+  if (window.matchMedia("(max-width: 767px)").matches) {
+    // Mobile browser chrome changes the visual viewport height while the user
+    // scrolls. Ignore those small resize events so ScrollTrigger cannot jump.
+    ScrollTrigger.config({ ignoreMobileResize: true });
+    return;
+  }
+
+  // Do not create a global ScrollSmoother wrapper. Its fixed, transformed
+  // viewport layer causes a visible horizontal seam behind the independent
+  // header card on some browsers. ScrollTrigger-based page animations keep
+  // working with native scrolling, without introducing that extra layer.
+  if (window.ScrollSmoother?.get()) {
+    ScrollSmoother.get().kill();
+  }
+};
+
+const playEntranceWhenVisible = (tween, trigger, viewportRatio) => {
+  if (!window.IntersectionObserver) {
+    tween.progress(1);
+    return;
+  }
+
+  let observer;
+  const observe = () => {
+    observer?.disconnect();
+    observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      window.removeEventListener("resize", observe);
+      tween.play();
+    }, {
+      // Vertical percentages in rootMargin are relative to viewport WIDTH.
+      // Pixels preserve the original "top 84% / 88%" viewport-height triggers.
+      rootMargin: `0px 0px -${Math.round(window.innerHeight * (1 - viewportRatio))}px 0px`,
+    });
+    observer.observe(trigger);
+  };
+
+  observe();
+  window.addEventListener("resize", observe, { passive: true });
+};
+
+const initVisibleParallax = (image, container) => {
+  if (image.dataset.parallaxInitialized || !window.IntersectionObserver) return;
+  image.dataset.parallaxInitialized = "true";
+  container.style.overflow = "hidden";
+  gsap.set(image, { y: 0, yPercent: -8, scale: 1.22, transformOrigin: "50% 50%" });
+
+  let visible = false;
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    if (!visible) return;
+    const bounds = container.getBoundingClientRect();
+    const progress = Math.max(0, Math.min(1,
+      (window.innerHeight - bounds.top) / (window.innerHeight + bounds.height),
+    ));
+    gsap.set(image, { yPercent: -8 + progress * 16 });
+  };
+  const schedule = () => {
+    if (visible && !frame) frame = requestAnimationFrame(update);
+  };
+
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) {
+      window.addEventListener("scroll", schedule, { passive: true });
+      schedule();
+    } else {
+      window.removeEventListener("scroll", schedule);
+      window.cancelAnimationFrame(frame);
+      frame = 0;
+    }
+  });
+  observer.observe(container);
+  window.addEventListener("resize", schedule, { passive: true });
+  window.addEventListener("pageshow", schedule);
+  image.addEventListener("load", schedule);
+  document.fonts?.ready.then(schedule);
+  if (window.ResizeObserver) {
+    const resizeObserver = new ResizeObserver(schedule);
+    resizeObserver.observe(container);
+  }
+};
+
+window.FGMAnimations.initBackgroundParallax = () => {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const backgroundContainerSelector = [
+    ".about__bg",
+    ".mission__bg",
+    ".team__bg",
+    ".activity__bg",
+    ".footer__top-img",
+  ].join(", ");
+  const backgroundImages = document.querySelectorAll(
+    backgroundContainerSelector.split(", ").map((selector) => `${selector} img`).join(", "),
+  );
+
+  if (reducedMotion || !backgroundImages.length) return;
+
+  let footerRefreshFrame = 0;
+  const refreshFooterParallax = () => {
+    window.cancelAnimationFrame(footerRefreshFrame);
+    footerRefreshFrame = requestAnimationFrame(() => {
+      ScrollTrigger.refresh();
+      ScrollTrigger.update();
+    });
+  };
+
+  const createParallax = (image, container) => {
+    if (image.dataset.parallaxInitialized) return;
+
+    image.dataset.parallaxInitialized = "true";
+    container.style.overflow = "hidden";
+    const resetPixelOffset = () => gsap.set(image, { y: 0 });
+
+    // ScrollTrigger refreshes must not preserve a stale pixel translation.
+    // The parallax movement itself is handled exclusively via yPercent.
+    resetPixelOffset();
+    gsap.fromTo(image, {
+      y: 0,
+      yPercent: -8,
+      // A ±8% translation needs more than 16% total overscan because the
+      // percentage is calculated on the transformed image. 1.22 leaves a
+      // safe vertical bleed at both ends, including large footer containers.
+      scale: 1.22,
+      transformOrigin: "50% 50%",
+    }, {
+      y: 0,
+      yPercent: 8,
+      ease: "none",
+      scrollTrigger: {
+        trigger: container,
+        start: "top bottom",
+        end: "bottom top",
+        scrub: true,
+        invalidateOnRefresh: true,
+        onRefreshInit: resetPixelOffset,
+      },
+    });
+  };
+
+  backgroundImages.forEach((image) => {
+    const container = image.closest(backgroundContainerSelector);
+
+    if (!container) return;
+
+    if (!window.ScrollTrigger) {
+      initVisibleParallax(image, container);
+      return;
+    }
+
+    // The footer often sits outside the first viewport. Wait for its image to
+    // have dimensions before creating its ScrollTrigger; Safari otherwise can
+    // calculate the initial transform against an incomplete image layout.
+    if (container.matches(".footer__top-img")) {
+      const initializeFooterParallax = () => {
+        const decode = image.decode ? image.decode().catch(() => undefined) : Promise.resolve();
+        const fonts = document.fonts?.ready || Promise.resolve();
+
+        // Wait for the image, web fonts and two layout frames. This prevents
+        // ScrollTrigger from measuring the footer before its final geometry
+        // exists, which is most visible after a hard refresh in Safari.
+        Promise.all([decode, fonts]).then(() => {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            createParallax(image, container);
+            refreshFooterParallax();
+          }));
+        });
+      };
+
+      if (image.complete && image.naturalWidth) {
+        initializeFooterParallax();
+      } else {
+        image.addEventListener("load", initializeFooterParallax, { once: true });
+      }
+
+      // Navigation can restore the document scroll position after
+      // DOMContentLoaded (and Safari can restore it from the back/forward
+      // cache). Refresh once that restoration has happened, otherwise the
+      // footer image may retain the transform calculated for the page top.
+      window.addEventListener("load", refreshFooterParallax, { once: true });
+      window.addEventListener("pageshow", refreshFooterParallax);
+      window.setTimeout(refreshFooterParallax, 300);
+
+      // Image dimensions and viewport layout can still change after load
+      // (responsive inspector, browser chrome, late theme assets). Refresh
+      // whenever the measured footer geometry changes.
+      if (window.ResizeObserver && !container._fgmParallaxResizeObserver) {
+        const observer = new ResizeObserver(refreshFooterParallax);
+        observer.observe(container);
+        container._fgmParallaxResizeObserver = observer;
+      }
+
+      return;
+    }
+
+    createParallax(image, container);
+  });
+};
+
+const dividerSvgCache = new Map();
+
+const getActiveDividerSource = (picture) => {
+  const source = Array.from(picture.querySelectorAll("source")).find(
+    (item) => !item.media || window.matchMedia(item.media).matches,
+  );
+
+  // WP Rocket leaves an empty SVG in img.src until LazyLoad runs. Read the
+  // original URLs for both responsive sources and the mobile fallback image.
+  const image = picture.querySelector("img");
+  return source?.getAttribute("data-lazy-srcset")
+    || source?.getAttribute("srcset")
+    || image?.getAttribute("data-lazy-src")
+    || image?.getAttribute("src");
+};
+
+const getDividerSvg = async (source) => {
+  if (!dividerSvgCache.has(source)) {
+    dividerSvgCache.set(source, fetch(source).then((response) => {
+      if (!response.ok) throw new Error(`Could not load ${source}`);
+      return response.text();
+    }));
+  }
+
+  return dividerSvgCache.get(source);
+};
+
+const groupDividerClouds = (svg) => {
+  const artwork = svg.querySelector("g[clip-path]") || svg.querySelector("g");
+  const paths = Array.from(artwork?.children || []).filter(
+    (element) => element.tagName.toLowerCase() === "path",
+  );
+  const clouds = [];
+  let cloud = null;
+
+  paths.forEach((path, index) => {
+    const beginsCloud = index > 0 && path.hasAttribute("fill");
+
+    if (beginsCloud) {
+      cloud = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      cloud.classList.add("section-divider__cloud");
+      artwork.insertBefore(cloud, path);
+      clouds.push(cloud);
+    }
+
+    if (cloud) cloud.appendChild(path);
+  });
+
+  return clouds;
+};
+
+const allowDividerCloudTopBleed = (svg, minimumBuffer = 0) => {
+  const artwork = svg.querySelector("g[clip-path]") || svg.querySelector("g");
+  const clipRect = svg.querySelector("clipPath rect");
+
+  if (!artwork || !clipRect) return;
+
+  const originalY = Number(clipRect.getAttribute("y") || 0);
+  const originalHeight = Number(
+    clipRect.getAttribute("height") || svg.viewBox.baseVal.height,
+  );
+  const animationBuffer = Math.max(
+    svg.viewBox.baseVal.height * 0.2,
+    minimumBuffer,
+  );
+  const clipTransform = clipRect.transform.baseVal.consolidate()?.matrix;
+  const isVerticallyFlipped = clipTransform && clipTransform.d < 0;
+
+  // Expand only upwards. The lower clip boundary must stay untouched so
+  // off-canvas artwork can never overlap the heading or recipe cards below.
+  if (isVerticallyFlipped) {
+    // The supplied divider SVGs flip their clip rectangle vertically. In that
+    // coordinate system increasing height opens the visual top edge while
+    // keeping the visual bottom edge fixed.
+    clipRect.setAttribute("height", String(originalHeight + animationBuffer));
+  } else {
+    clipRect.setAttribute("y", String(originalY - animationBuffer));
+    clipRect.setAttribute("height", String(originalHeight + animationBuffer));
+  }
+};
+
+const releaseTopDividerBubbles = (svg, clouds) => {
+  const clippedArtwork = svg.querySelector("g[clip-path]");
+
+  if (!clippedArtwork || !clouds.length) return;
+
+  const bubbleLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  bubbleLayer.classList.add("section-divider__bubbles");
+  clippedArtwork.after(bubbleLayer);
+  clouds.forEach((cloud) => bubbleLayer.appendChild(cloud));
+};
+
+window.FGMAnimations.initSectionDividerClouds = async () => {
+  const dividers = Array.from(document.querySelectorAll(".section__divider"));
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  await Promise.all(dividers.map(async (divider) => {
+    const picture = divider.querySelector("picture");
+    const source = picture && getActiveDividerSource(picture);
+
+    if (!source) return;
+    let svg;
+
+    try {
+      const svgMarkup = await getDividerSvg(source);
+      const svgDocument = new DOMParser().parseFromString(svgMarkup, "image/svg+xml");
+      svg = svgDocument.documentElement;
+      if (svg.localName !== "svg" || svgDocument.querySelector("parsererror")
+        || !svg.viewBox?.baseVal.width || !svg.viewBox.baseVal.height) {
+        throw new Error(`Invalid section divider SVG: ${source}`);
+      }
+      const clouds = groupDividerClouds(svg);
+
+      svg.classList.add("section-divider__svg", "w-100");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      svg.style.display = "block";
+      svg.style.height = "auto";
+      svg.style.overflow = "visible";
+      svg.style.transformOrigin = divider.classList.contains("section__divider--top")
+        ? "50% 100%"
+        : "50% 0%";
+      svg.style.transform = "scaleY(1.01)";
+
+      picture.replaceWith(svg);
+
+      const isTopDivider = divider.classList.contains("section__divider--top");
+      if (isTopDivider) {
+        // Only the flat background remains clipped. The animated bubbles live
+        // in an unclipped sibling layer so their y:-92 entrance and back-ease
+        // overshoot can never flatten their circular outlines.
+        releaseTopDividerBubbles(svg, clouds);
+      } else {
+        allowDividerCloudTopBleed(svg);
+      }
+
+      if (reducedMotion || !clouds.length || !window.gsap) return;
+
+      clouds.forEach((cloud) => {
+        const bounds = cloud.getBBox();
+        cloud.dataset.side = bounds.x < svg.viewBox.baseVal.width / 2 ? "left" : "right";
+      });
+
+      const initialState = {
+        autoAlpha: 0,
+        rotation: (index, cloud) => cloud.dataset.side === "left" ? -3 : 3,
+        scale: 0.74,
+        transformOrigin: "50% 50%",
+        x: (index, cloud) => {
+          const distance = Math.min(window.innerWidth * 0.13, 180);
+          return cloud.dataset.side === "left" ? -distance : distance;
+        },
+        y: isTopDivider ? -92 : 72,
+      };
+
+      gsap.set(clouds, initialState);
+
+      const tween = gsap.to(clouds, {
+        autoAlpha: 1,
+        duration: 0.55,
+        ease: "back.out(1.8)",
+        rotation: 0,
+        scale: 1,
+        x: 0,
+        y: 0,
+        stagger: {
+          each: 0.025,
+          from: "edges",
+        },
+        paused: !window.ScrollTrigger,
+        ...(window.ScrollTrigger ? { scrollTrigger: {
+          trigger: divider,
+          start: "top 84%",
+          invalidateOnRefresh: true,
+          once: true,
+        } } : {}),
+      });
+      if (!window.ScrollTrigger) playEntranceWhenVisible(tween, divider, 0.84);
+    } catch (error) {
+      // Keep the original responsive image usable if loading or animation fails.
+      if (svg?.parentNode === divider) svg.replaceWith(picture);
+      console.warn("Section divider could not be animated.", error);
+    }
+  }));
+
+  window.ScrollTrigger?.refresh();
+};
+
+window.FGMAnimations.initKookyHeadings = () => {
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).filter(
+    (heading) => !heading.closest("footer")
+      && window.getComputedStyle(heading).fontFamily.includes("Hello-Kooky Cloud"),
+  );
+
+  if (reducedMotion || !headings.length || !window.gsap) return;
+
+  headings.forEach((heading) => {
+    const headingFilter = window.getComputedStyle(heading).filter;
+    const animateWords = heading.matches(".recipe-taxonomy-archive .hero__title");
+
+    // Safari can clip a filter applied to a multi-line heading after its text
+    // has been split into inline animation elements. Move the existing filter
+    // to each word instead, while leaving transforms on the heading intact.
+    if (headingFilter && headingFilter !== "none") {
+      heading.classList.add("kooky-heading--split-filter");
+      heading.style.setProperty("--kooky-heading-filter", headingFilter);
+    }
+
+    const textNodes = [];
+    const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+    const characters = textNodes.flatMap((textNode) => {
+      const fragment = document.createDocumentFragment();
+      const letterSpans = [];
+
+      textNode.textContent.split(/(\s+)/).forEach((part) => {
+        if (!part) return;
+
+        if (/^\s+$/.test(part)) {
+          fragment.appendChild(document.createTextNode(part));
+          return;
+        }
+
+        // The animation still needs one span per letter, but the word wrapper
+        // prevents browsers from treating every letter span as a line-break
+        // opportunity. Headings can therefore wrap only at real whitespace.
+        const word = document.createElement("span");
+        word.className = "kooky-heading__word";
+
+        // Archive titles may contain long compounds. A text node inside the
+        // animated word keeps browser hyphenation available; individual letter
+        // elements would prevent it. Other headings keep their letter animation.
+        if (animateWords) {
+          word.classList.add("kooky-heading__letter");
+          word.textContent = part;
+          letterSpans.push(word);
+        } else {
+          Array.from(part).forEach((character) => {
+            const letter = document.createElement("span");
+            letter.className = "kooky-heading__letter";
+            letter.textContent = character;
+            letter.style.display = "inline-block";
+            letterSpans.push(letter);
+            word.appendChild(letter);
+          });
+        }
+
+        fragment.appendChild(word);
+      });
+
+      textNode.replaceWith(fragment);
+      return letterSpans;
+    });
+
+    const tween = gsap.from(characters, {
+      autoAlpha: 0,
+      scale: 0,
+      duration: 0.5,
+      ease: "back.out(3.2)",
+      transformOrigin: "50% 50%",
+      stagger: {
+        each: 0.025,
+        from: "random",
+      },
+      paused: !window.ScrollTrigger,
+      ...(window.ScrollTrigger ? { scrollTrigger: {
+        trigger: heading,
+        start: "top 88%",
+        once: true,
+      } } : {}),
+    });
+    if (!window.ScrollTrigger) playEntranceWhenVisible(tween, heading, 0.88);
+  });
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  window.FGMAnimations.initSmoothScroll();
+  window.FGMAnimations.initBackgroundParallax();
+  window.FGMAnimations.initSectionDividerClouds();
+
+  const initializeKookyHeadings = () => {
+    window.FGMAnimations.initKookyHeadings();
+    window.ScrollTrigger?.refresh();
+  };
+
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(initializeKookyHeadings);
+  } else {
+    initializeKookyHeadings();
+  }
+});
