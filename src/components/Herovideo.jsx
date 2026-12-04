@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import Header from "./Header";
 import Sections from "./Sections";
+import FallingRecipes3D from "./FallingRecipes3D";
 
 const initialCards = [
   {
@@ -80,6 +81,8 @@ export default function HeroVideo() {
 
       {/* Dark Gradient Overlay */}
       <div className="fixed inset-0 -z-10 bg-gradient-to-b from-black/60 via-black/45 to-black/75" />
+
+       <FallingRecipes3D />
 
       {/* Sticky Header */}
       <Header onSearchClick={handleFocusSearch} />
