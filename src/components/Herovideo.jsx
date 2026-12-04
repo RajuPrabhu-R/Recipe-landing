@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { Search } from 'lucide-react';
-import Sections from './Sections';
+import { useEffect, useRef } from "react";
+import { Search } from "lucide-react";
+import Header from "./Header";
+import Sections from "./Sections";
 
 export default function HeroVideo() {
   const videoRef = useRef(null);
@@ -8,53 +9,75 @@ export default function HeroVideo() {
   useEffect(() => {
     const video = videoRef.current;
     if (video) {
-      // Explicitly set muted on the DOM element so browsers allow autoplay
       video.defaultMuted = true;
       video.muted = true;
       video.play().catch((error) => {
-        console.warn('Autoplay was prevented by the browser:', error);
+        console.warn("Autoplay was prevented by the browser:", error);
       });
     }
   }, []);
 
+  const handleSearch = (e) => {
+    e.preventDefault();
+    // Handle search submission here
+  };
+
   return (
-    <div className="relative h-screen w-full top-0 bg-fixed overflow-hidden">
-      {/* <video
+    <div className="relative min-h-screen w-full overflow-x-hidden">
+      {/* Fixed Full-Viewport Background Video */}
+      <video
         ref={videoRef}
         autoPlay
         loop
         muted
         playsInline
         poster="/bg.jpg"
-        className="absolute inset-0 -z-10 h-full w-full object-cover"
+        className="fixed inset-0 -z-20 h-full w-full object-cover"
       >
         <source src="/bg.mp4" type="video/mp4" />
-      </video> */}
+      </video>
 
-      {/* Optional Dark Overlay */}
-      <div className="absolute inset-0 -z-10 bg-black/50" />
+      {/* Dark Gradient Overlay */}
+      <div className="fixed inset-0 -z-10 bg-gradient-to-b from-black/60 via-black/45 to-black/75" />
 
-      {/* Foreground Content */}
-      <div className="relative z-10 flex h-full items-center justify-center text-white">
+      {/* Sticky Header */}
+      <Header />
 
-        {/* <div className='flex flex-col justify-center items-center'>
-            <h2 className='text-5xl m-8 font-semibold italic md:text-7xl tracking-tighter text-amber-500 shadow-xl'>Best Food</h2>
-            <img src="/image.png" alt="" className='mb-10' />
-            <div className='flex justify-center items-center px-8'>
+      {/* Hero Center Content */}
+      <section className="flex min-h-[75vh] flex-col items-center justify-center px-6 pt-12 text-center text-white">
+        <h1 className="mb-4 text-5xl font-bold italic tracking-tight text-amber-400 drop-shadow-lg sm:text-6xl md:text-7xl">
+          Best Food
+        </h1>
 
-            <input type="Search" name="Search" id="" placeholder='pizza'
-            className='text-black bg-white w-90 md:w-200 h-15 px-10 rounded-full placeholder:text-center placeholder:text-xl border-none
-             outline-none
-            '/>
-            <span className='p-3 mx-1 bg-white text-black rounded-full cursor-pointer'>
-              <Search />
-            </span>
-            </div>
-        </div> */}
-        <div className='z-50'>
-          {/* <Sections /> */}
-        </div>
-      </div>
+        <img
+          src="/image.png"
+          alt="Brand Emblem"
+          className="mb-8 h-20 w-auto object-contain drop-shadow-md"
+        />
+
+        {/* Integrated Search Pill */}
+        <form
+          onSubmit={handleSearch}
+          className="flex w-full max-w-xl items-center rounded-full bg-white p-1.5 shadow-2xl ring-2 ring-transparent transition-all focus-within:ring-amber-400"
+        >
+          <input
+            type="search"
+            name="search"
+            placeholder="Search pizza, recipes, dishes..."
+            className="w-full bg-transparent px-5 py-2.5 text-base text-neutral-900 placeholder:text-neutral-400 focus:outline-none sm:text-lg"
+          />
+          <button
+            type="submit"
+            aria-label="Search"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white transition-colors hover:bg-amber-600"
+          >
+            <Search size={20} />
+          </button>
+        </form>
+      </section>
+
+      {/* 4-Column Feature Cards Section */}
+      <Sections />
     </div>
   );
 }
