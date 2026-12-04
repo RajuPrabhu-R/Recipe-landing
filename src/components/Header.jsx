@@ -8,9 +8,8 @@ const Header = ({ onSearchClick }) => {
 
   return (
     <header className="sticky top-6 z-50 px-6 sm:px-12 lg:px-20">
-      <div className="mx-auto grid max-w-7xl grid-cols-2 items-center rounded-full border border-white/15 bg-black/30 px-6 py-3 backdrop-blur-md md:grid-cols-3">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 items-center rounded-full px-6 py-3 md:grid-cols-3">
         
-        {/* Left: Navigation Links (Desktop) */}
         <nav className="hidden items-center gap-6 font-mono text-base font-medium md:flex">
           {navLinks.map((link) => (
             <a
