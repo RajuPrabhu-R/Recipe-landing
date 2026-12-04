@@ -1,37 +1,66 @@
-import { Heart, Menu, Search } from "lucide-react"
+import { Heart, Menu, Search } from "lucide-react";
+
+const navLinks = ["Recipe", "Meet Maya", "Our Company", "Shop"];
 
 const Header = () => {
-    return (
-        <header className="px-10 sm:px-20 top-10 sticky z-100 translation-hover">
-            <div className="flex max-w-7xl justify-between items-center">
-                <div className="text-xl max-w-2xl gap-4 font-mono items-start md:flex hidden">
-                    <h2 className="text-white shadow-2xl drop-shadow-2xl inline-block hover:text-white/50 cursor-pointer transition-text hover:translate-y-2 duration-500">Recipe</h2>
-                    <h2 className="text-white shadow-2xl drop-shadow-2xl inline-block hover:text-white/50 cursor-pointer transition-text hover:translate-y-2 duration-500">MeetMaya</h2>
-                    <h2 className="text-white shadow-2xl drop-shadow-2xl inline-block hover:text-white/50 cursor-pointer transition-text hover:translate-y-2 duration-500">OurCompany</h2>
-                    <h2 className="text-white shadow-2xl drop-shadow-2xl hover:text-white/50 cursor-pointer transition-all hover:translate-y-2 duration-500">Shop</h2>
-                    {/* <h2 className="text-white shadow-2xl drop-shadow-2xl hover:text-white/50 cursor-pointer transition-all hover:text-lg  duration-500">Knowledge</h2> */}
-                </div>
-                <div className="flex justify-between items-center mx-0">
-                    <img src="/image.png" alt="" className="w-20 md:w-20" />
-                </div>
+  return (
+    <header className="sticky top-6 z-50 px-6 sm:px-12 lg:px-20">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 items-center rounded-full border border-white/15 bg-black/25 px-6 py-3 backdrop-blur-md md:grid-cols-3">
+        
+        {/* Left: Navigation Links (Desktop) */}
+        <nav className="hidden items-center gap-6 font-mono text-base font-medium md:flex">
+          {navLinks.map((link) => (
+            <a
+              key={link}
+              href={`#${link.toLowerCase().replace(/\s+/g, "-")}`}
+              className="text-white drop-shadow transition-all duration-300 hover:-translate-y-0.5 hover:text-white/70"
+            >
+              {link}
+            </a>
+          ))}
+        </nav>
 
-                <div className="flex items-center space-x-5 font-semibold shadow-2xl">
-                    <span className="md:hidden hover:-translate-y-2 duration-300 transition-all bg-white text-black p-2 md:p-4 rounded-full inline-flex sm:block">
-                        <Menu size={20} />
-                    </span>
-                    <span className="md:block hover:-translate-y-2 duration-300 transition-all bg-white text-black p-2 md:p-4 rounded-full inline-flex sm:block">
-                        <Search size={20} />
-                    </span>
-                    <span className="md:block hover:-translate-y-2 duration-300 transition-all bg-white text-black p-2 md:p-4 rounded-full inline-flex sm:block">
-                        <Heart size={20} />
-                    </span>
-                    <span className="md:block hover:-translate-y-2 duration-300 transition-all bg-white text-black p-2 md:p-4 rounded-full hidden">
-                        <Menu size={20} />
-                    </span>
-                </div>
-            </div>
-        </header>
-    )
-}
+        {/* Center: Logo */}
+        <div className="flex justify-start md:justify-center">
+          <a href="/" aria-label="Home">
+            <img
+              src="/image.png"
+              alt="Brand Logo"
+              className="h-12 w-auto object-contain transition-transform duration-300 hover:scale-105"
+            />
+          </a>
+        </div>
 
-export default Header
+        {/* Right: Action Buttons */}
+        <div className="flex items-center justify-end gap-3">
+          <button
+            type="button"
+            aria-label="Search"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/90 md:h-11 md:w-11"
+          >
+            <Search size={18} />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Favorites"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/90 md:h-11 md:w-11"
+          >
+            <Heart size={18} />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Open menu"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black shadow-lg transition-all duration-300 hover:-translate-y-1 hover:bg-white/90 md:h-11 md:w-11"
+          >
+            <Menu size={18} />
+          </button>
+        </div>
+
+      </div>
+    </header>
+  );
+};
+
+export default Header;
